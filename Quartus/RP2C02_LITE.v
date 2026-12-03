@@ -132,6 +132,9 @@ wire SPR_OV;
 wire nSPR0HIT;
 wire SH2;
 wire RPIX;
+wire nSVideo_EN;
+
+assign nSVideo_EN = 1'b1;
 
 // CLK DIVIDER
 CLK_DIV MOD_CLK_DIV(
@@ -178,6 +181,7 @@ nVIS,
 CLIP_O,
 CLIP_B,
 MODE,
+nSVideo_EN,
 I1_32,
 OBSEL,
 BGSEL,
@@ -461,9 +465,7 @@ always @(posedge Clk2) begin
         // SUBCARRIER DIVIDER
         {SUBCLK, SUB[1:0]} <= {SUB[1:0], ~( SUBCLK | ~nRES )};
                         end
-always @(negedge Clk2) begin
-         DIV2n <= DIV[1] & MODE;
-                        end
+always @(negedge Clk2) DIV2n <= DIV[1] & MODE;
 endmodule
 
 //===============================================================================================
@@ -529,30 +531,31 @@ endmodule
 // System register module
 //===============================================================================================
 module REG2000_2001(
-input Clk,           // System clock
-input nPCLK,         // Pixel clock
+input Clk,          // System clock
+input nPCLK,        // Pixel clock
 // Inputs
-input W0,            // Write to register $2000
-input W1,            // Write to register $2001
-input RC,            // Clearing registers
-input [7:0]DBIN,     // PPU Register Open Bus
-input nVIS,          // Visible part of the line
-input CLIP_O,        // Blanking the left column of 8 screen pixels for sprites
-input CLIP_B,        // Blanking the left column of 8 screen dots for the
-input MODE,          // PAL/NTSC mode
+input W0,           // Write to register $2000
+input W1,           // Write to register $2001
+input RC,           // Clearing registers
+input [7:0]DBIN,    // PPU Register Open Bus
+input nVIS,         // Visible part of the line
+input CLIP_O,       // Blanking the left column of 8 screen pixels for sprites
+input CLIP_B,       // Blanking the left column of 8 screen dots for the
+input MODE,         // PAL/NTSC mode
+input nSVideo_EN,   // 
 // Outputs
-output reg I1_32,    // PPU address increment +1/+32
-output reg OBSEL,    // MSB addresses of the sprite character generator
-output reg BGSEL,    // MSB addresses of the character generator background
-output reg O8_16,    // Sprite height (0 - 8 points, 1 - 16 points)
-output VBL_EN,       // Enable VBlank Interrupt
-output B_W,          // B/W mode (zeroing the lower 4 bits of the color index)
-output reg BGCLIP,   // Controls the blanking of the left 8 background dots
-output reg OBCLIP,   // Controls the blanking of the left 8 sprite dots
-output BLACK,        // Disabling rendering
-output nCLPB,        // Disabling background
-output CLPO,         // Disabling sprites
-output [2:0]EMPH     // Emphasis B, G, R
+output reg I1_32,   // PPU address increment +1/+32
+output reg OBSEL,   // MSB addresses of the sprite character generator
+output reg BGSEL,   // MSB addresses of the character generator background
+output reg O8_16,   // Sprite height (0 - 8 points, 1 - 16 points)
+output VBL_EN,      // Enable VBlank Interrupt
+output B_W,         // B/W mode (zeroing the lower 4 bits of the color index)
+output reg BGCLIP,  // Controls the blanking of the left 8 background dots
+output reg OBCLIP,  // Controls the blanking of the left 8 sprite dots
+output BLACK,       // Disabling rendering
+output nCLPB,       // Disabling background
+output CLPO,        // Disabling sprites
+output [2:0]EMPH    // Emphasis R, G, B
 );
 // Variables
 reg [4:0]W0R;
@@ -560,33 +563,36 @@ reg [7:0]W1R;
 reg nVISR;
 reg CLIPBR, CLIPOR;
 reg BGE, OBE;
-reg EMP_R, EMP_G;
 // Combinatorics
 assign BLACK = ~( BGE | OBE );
 assign VBL_EN = W0R[4];
 assign B_W    = W1R[0];
 assign nCLPB = ~( ~BGE | nVISR | CLIPBR );
 assign CLPO = ~CLIPOR;
-wire EM_R, EM_G;
-assign EM_R = (MODE) ? EMP_G : EMP_R; // For PAL Red/green color emphasis swapped.
-assign EM_G = (MODE) ? EMP_R : EMP_G; // For PAL Red/green color emphasis swapped.
-assign EMPH[0] = EM_R   ? 1'b0 : 1'hZ;
-assign EMPH[1] = EM_G   ? 1'b0 : 1'hZ;
-assign EMPH[2] = W1R[7] ? 1'b0 : 1'hZ;
+wire EM_R, EM_G, EM_B;
+assign EM_R = MODE ? W1R[6] : W1R[5]; // For PAL Red/green color emphasis swapped.
+assign EM_G = MODE ? W1R[5] : W1R[6]; // For PAL Red/green color emphasis swapped.
+assign EM_B = W1R[7];
+wire ANY_EM = EM_R | EM_G | EM_B;
+wire ALL_EM = EM_R & EM_G & EM_B;
+assign EMPH[0] = nSVideo_EN & ANY_EM & (~EM_B | ALL_EM) ? 1'b0 : 1'hZ;// B
+assign EMPH[1] = nSVideo_EN & ANY_EM & (~EM_G | ALL_EM) ? 1'b0 : 1'hZ;// G
+assign EMPH[2] = nSVideo_EN & ANY_EM & (~EM_R | ALL_EM) ? 1'b0 : 1'hZ;// R
 // Logics
 always @(posedge Clk) begin
-         if (W0) W0R[4:0] <= RC ? 5'h00 : {DBIN[7], DBIN[5:2]};
+         if (W0) W0R[4:0] <= RC ? 5'h00 : {DBIN[7],DBIN[5:2]};
          if (W1) W1R[7:0] <= RC ? 8'h00 : DBIN[7:0];
          if (~W0) {O8_16, BGSEL, OBSEL, I1_32} <= W0R[3:0];
-         if (~W1) {EMP_G, EMP_R, OBE, BGE, OBCLIP, BGCLIP} <= W1R[6:1];
+         if (~W1) {OBE, BGE, OBCLIP, BGCLIP} <= W1R[4:1];
          if (nPCLK) begin
          nVISR  <= nVIS;
          CLIPBR <= CLIP_B;
          CLIPOR <= ~( CLIP_O | ~OBE | nVISR );
-                    end
-                      end
+                     end
+                       end
 // End of system register module
 endmodule
+ 
 
 //===============================================================================================
 // Bus multiplexer module when reading
@@ -712,9 +718,9 @@ wire VC, HIN5;
 assign HIN5 = H[4] & H[3] & H[2] & H[1] & H[0];
 assign VC = HC | ~VC_LATCH;
 // HV COUNTERS
-//                Clk   F2    DIR                   C_IN                  Reset     LOAD     STEP   DATA   CNT_OUT   C_OUT
-COUNTER HCNT[8:0](Clk, nPCLK, 1'b1, {HCout[7:5], HIN5, HCout[3:0], 1'b1}, ~nRES, ~HC & PCLK, PCLK, 9'h000, H[8:0], HCout[8:0]);
-COUNTER VCNT[8:0](Clk, nPCLK, 1'b1, {VCout[7:0], H_LINE23},               ~nRES, ~VC & PCLK, PCLK, 9'h000, V[8:0], VCout[8:0]);
+//                Clk   F2    DIR                   C_IN                  Reset  CLR  LOAD  STEP   DATA   CNT_OUT   C_OUT
+COUNTER HCNT[8:0](Clk, nPCLK, 1'b1, {HCout[7:5], HIN5, HCout[3:0], 1'b1}, ~nRES, ~HC, 1'b0, PCLK, 9'h000, H[8:0], HCout[8:0]);
+COUNTER VCNT[8:0](Clk, nPCLK, 1'b1, {VCout[7:0], H_LINE23},               ~nRES, ~VC, 1'b0, PCLK, 9'h000, V[8:0], VCout[8:0]);
 //HV PLA (NTSC/PAL)
 wire H_LINE0, H_LINE1, H_LINE2, H_LINE5, H_LINE6, H_LINE7, H_LINE17, H_LINE18;
 wire H_LINE20, H_LINE21, H_LINE22, H_LINE23;
@@ -785,8 +791,8 @@ always @(posedge Clk) begin
          PAR_O     <=  PARO_IN;
          nVIS      <= ~NVIS_IN;
          F_NT      <=  FNT_IN;
-         FTB_OUT   <= ~FTB_IN;
          FTA_OUT   <= ~FTA_IN;
+         FTB_OUT   <= ~FTB_IN;
          NFO_OUT   <= ~( NFO1 | NFO2 );
          BURST_OUT <=  BURST_FF;
          HSYNC     <= ~FPORCH_FF;
@@ -810,11 +816,11 @@ always @(posedge Clk) begin
          PARO_IN   <= ~( BLNK | ~H[8] |  H[7] |  H[6] );
          NVIS_IN   <= ~( BLNK |  H[8] | ~VB_FF );
          FNT_IN    <= ~( BLNK |  H[2] |  H[1] );
-         FTB_IN    <= ~( ~H[2]| ~H[1] );
+         FAT_IN    <= ~(  H[2]| ~H[1] );
          FTA_IN    <= ~( ~H[2]|  H[1] );
+         FTB_IN    <= ~( ~H[2]| ~H[1] );
          NFO1      <= ~( BLNK | ~H[8] | ~H[6] | H[5] | H[4]);
          NFO2      <= ~( BLNK |  H[8] );
-         FAT_IN    <= ~(  H[2]| ~H[1] );
          if (H_LINE0)  FPORCH_FF <= 1'b1;
     else if (H_LINE1)  FPORCH_FF <= 1'b0;
          if (H_LINE21) BURST_FF  <= 1'b1;
@@ -827,8 +833,8 @@ always @(posedge Clk) begin
     else if (V_LINE2N | V_LINE2P)  PEN_FF  <= 1'b0;
          if (V_LINE5)              BLNK_FF <= 1'b1;
     else if (V_LINE2N | VLINE311)  BLNK_FF <= 1'b0;
-         if (V_LINE4)  VB_FF   <= 1'b1;
-    else if (V_LINE5)  VB_FF   <= 1'b0;
+         if (V_LINE4) VB_FF <= 1'b1;
+    else if (V_LINE5) VB_FF <= 1'b0;
          RESCL_IN <= V_LINE2N | VLINE311;
          VSET[0]  <= V_LINE3N | VLINE291 | VLINE241; // activating the interrupt queue
          VSET[2]  <= ~VSET[1];
@@ -1067,17 +1073,12 @@ wire [4:0]TVO, THOCout, TVOCout;
 wire NTHDO, NTVDO, NTHC, NTVC;
 wire [2:0]FVO, FVOCout;
 //PAR COUNTERS
-// TH COUNTER
-//                  Clk   F2   DIR              C_IN        Reset   LOAD    STEP   DATA    CNT_OUT     C_OUT
-COUNTER THCNT[4:0] (Clk, PCLK, 1'b1, {THOCout[3:0], TH_IN}, 1'b0, THLOAD, THSTEP, TH[4:0], THO[4:0], THOCout[4:0]);
-// TV COUNTER
-COUNTER TVCNT[4:0] (Clk, PCLK, 1'b1, {TVOCout[3:0], TV_IN}, ZTV,  TVLOAD, TVSTEP, TV[4:0], TVO[4:0], TVOCout[4:0]);
-// NTH COUNTER
-COUNTER NTHCNT     (Clk, PCLK, 1'b1,                NTH_IN, 1'b0, THLOAD, THSTEP, NTH,     NTHDO,    NTHC);
-// NTV COUNTER
-COUNTER NTVCNT     (Clk, PCLK, 1'b1,                NTV_IN, 1'b0, TVLOAD, TVSTEP, NTV,     NTVDO,    NTVC);
-// FV COUNTER
-COUNTER FVCNT[2:0] (Clk, PCLK, 1'b1, {FVOCout[1:0], FV_IN}, 1'b0, TVLOAD, TVSTEP, FV[2:0], FVO[2:0], FVOCout[2:0]);
+//                  Clk   F2   DIR              C_IN        Reset  CLR    LOAD    STEP   DATA    CNT_OUT     C_OUT
+COUNTER THCNT[4:0] (Clk, PCLK, 1'b1, {THOCout[3:0], TH_IN}, 1'b0, 1'b0, THLOAD, THSTEP, TH[4:0], THO[4:0], THOCout[4:0]); // TH  COUNTER
+COUNTER TVCNT[4:0] (Clk, PCLK, 1'b1, {TVOCout[3:0], TV_IN}, ZTV,  1'b0, TVLOAD, TVSTEP, TV[4:0], TVO[4:0], TVOCout[4:0]); // TV  COUNTER
+COUNTER NTHCNT     (Clk, PCLK, 1'b1,                NTH_IN, 1'b0, 1'b0, THLOAD, THSTEP, NTH,     NTHDO,    NTHC);         // NTH COUNTER
+COUNTER NTVCNT     (Clk, PCLK, 1'b1,                NTV_IN, 1'b0, 1'b0, TVLOAD, TVSTEP, NTV,     NTVDO,    NTVC);         // NTV COUNTER
+COUNTER FVCNT[2:0] (Clk, PCLK, 1'b1, {FVOCout[1:0], FV_IN}, 1'b0, 1'b0, TVLOAD, TVSTEP, FV[2:0], FVO[2:0], FVOCout[2:0]); // FV  COUNTER
 // VRAM address multiplexer
 wire BFVO0, NBFVO1;
 assign BFVO0  =  BLNK & FVO[0];
@@ -1089,22 +1090,27 @@ assign PAMUX[7:0]  = DB_PAR ? DBIN[7:0] : PARR ? {TP[6:3],Hn1,TP[2:0]} : F_AT ? 
 assign PAMUX[13:8] = PARR ? {1'b0,TP[11:7]} : {NBFVO1,BFVO0,NTVDO,NTHDO, F_AT ? 2'b11 : TVO[4:3]};
 assign TVO1 = TVO[1];
 // Logics
+always @(posedge Clk or posedge RC) begin
+       if (RC) {TH[4:0],TV[4:0],NTH,NTV,FV[2:0]} <= 15'h0000;
+       else begin
+       if (W6_2 | W5_1 ) TH[0] <= (W6_2 & DBIN[0]) | (W5_1 & DBIN[3]);
+       if (W6_2 | W5_1 ) TH[1] <= (W6_2 & DBIN[1]) | (W5_1 & DBIN[4]);
+       if (W6_2 | W5_1 ) TH[2] <= (W6_2 & DBIN[2]) | (W5_1 & DBIN[5]);
+       if (W6_2 | W5_1 ) TH[3] <= (W6_2 & DBIN[3]) | (W5_1 & DBIN[6]);
+       if (W6_2 | W5_1 ) TH[4] <= (W6_2 & DBIN[4]) | (W5_1 & DBIN[7]);
+       if (W6_2 | W5_2 ) TV[0] <= (W6_2 & DBIN[5]) | (W5_2 & DBIN[3]);
+       if (W6_2 | W5_2 ) TV[1] <= (W6_2 & DBIN[6]) | (W5_2 & DBIN[4]);
+       if (W6_2 | W5_2 ) TV[2] <= (W6_2 & DBIN[7]) | (W5_2 & DBIN[5]);
+       if (W6_1 | W5_2 ) TV[3] <= (W6_1 & DBIN[0]) | (W5_2 & DBIN[6]);
+       if (W6_1 | W5_2 ) TV[4] <= (W6_1 & DBIN[1]) | (W5_2 & DBIN[7]);
+       if (W6_1 | W0   ) NTH   <= (W6_1 & DBIN[2]) | (W0   & DBIN[0]);
+       if (W6_1 | W0   ) NTV   <= (W6_1 & DBIN[3]) | (W0   & DBIN[1]);
+       if (W6_1 | W5_2 ) FV[0] <= (W6_1 & DBIN[4]) | (W5_2 & DBIN[0]);
+       if (W6_1 | W5_2 ) FV[1] <= (W6_1 & DBIN[5]) | (W5_2 & DBIN[1]);
+       if (W6_1 | W5_2 ) FV[2] <= (W6_1 & 1'b0   ) | (W5_2 & DBIN[2]);
+             end
+                                    end
 always @(posedge Clk) begin
-      if (W6_2 | W5_1 | RC) TH[0] <= RC ? 1'b0 : (W6_2 & DBIN[0]) | (W5_1 & DBIN[3]);
-      if (W6_2 | W5_1 | RC) TH[1] <= RC ? 1'b0 : (W6_2 & DBIN[1]) | (W5_1 & DBIN[4]);
-      if (W6_2 | W5_1 | RC) TH[2] <= RC ? 1'b0 : (W6_2 & DBIN[2]) | (W5_1 & DBIN[5]);
-      if (W6_2 | W5_1 | RC) TH[3] <= RC ? 1'b0 : (W6_2 & DBIN[3]) | (W5_1 & DBIN[6]);
-      if (W6_2 | W5_1 | RC) TH[4] <= RC ? 1'b0 : (W6_2 & DBIN[4]) | (W5_1 & DBIN[7]);
-      if (W6_2 | W5_2 | RC) TV[0] <= RC ? 1'b0 : (W6_2 & DBIN[5]) | (W5_2 & DBIN[3]);
-      if (W6_2 | W5_2 | RC) TV[1] <= RC ? 1'b0 : (W6_2 & DBIN[6]) | (W5_2 & DBIN[4]);
-      if (W6_2 | W5_2 | RC) TV[2] <= RC ? 1'b0 : (W6_2 & DBIN[7]) | (W5_2 & DBIN[5]);
-      if (W6_1 | W5_2 | RC) TV[3] <= RC ? 1'b0 : (W6_1 & DBIN[0]) | (W5_2 & DBIN[6]);
-      if (W6_1 | W5_2 | RC) TV[4] <= RC ? 1'b0 : (W6_1 & DBIN[1]) | (W5_2 & DBIN[7]);
-      if (W6_1 | W0   | RC) NTH   <= RC ? 1'b0 : (W6_1 & DBIN[2]) | (W0   & DBIN[0]);
-      if (W6_1 | W0   | RC) NTV   <= RC ? 1'b0 : (W6_1 & DBIN[3]) | (W0   & DBIN[1]);
-      if (W6_1 | W5_2 | RC) FV[0] <= RC ? 1'b0 : (W6_1 & DBIN[4]) | (W5_2 & DBIN[0]);
-      if (W6_1 | W5_2 | RC) FV[1] <= RC ? 1'b0 : (W6_1 & DBIN[5]) | (W5_2 & DBIN[1]);
-      if (W6_1 | W5_2 | RC) FV[2] <= RC ? 1'b0 : (W6_1 & 1'b0   ) | (W5_2 & DBIN[2]);
       if ( PCLK & SH2 ) VINV_LATCH <= OB[7];
       TV_IN <= THZB | FVZ | ( I1_32 & BLNK );
       if (~( nPCLK | TAL_LATCH )) begin
@@ -1115,11 +1121,11 @@ always @(posedge Clk) begin
       if (nPCLK & W62[1]) W62_FF <= 1'b0;
  else if (W6_2)           W62_FF <= 1'b1;
       if (PCLK) begin
-      TVZR   <= TVZ;
-      EEVR[1]  <= EEVR[0];
-      SCCNTR <= SC_CNT;
-      W62[1]  <= W62[0];
-      PAD[13:0]  <= PAMUX[13:0];
+      TVZR      <= TVZ;
+      EEVR[1]   <= EEVR[0];
+      SCCNTR    <= SC_CNT;
+      W62[1]    <= W62[0];
+      PAD[13:0] <= PAMUX[13:0];
                  end
       if (nPCLK) begin
       TAL_LATCH <= ~F_NT | ~Hnn0;
@@ -1241,13 +1247,16 @@ assign OAM2STEP = ~( nPCLK | OSTEP[0] | ~(( PAR_O & ~Hn2 ) | ~( Hn0 | ~( OSTEP[1
 wire [2:0]OBDZ;
 assign OBDZ[2:0] = OAMQ[4:2] & {3{ ~( OAM1ADR[1] & ~OAM1ADR[0] )}};
 wire [4:0]OAM2ADR, OAM2Cout;
-wire [7:0]OAM1ADR;
-// OAM COUNTER
-//                  Clk  MODE   Reset LOAD   STEP    DATA      CNT_OUT
-OAM_COUNTER OAMCNT (Clk, M4,    PAR_O, W3, OAMSTEP, DBIN[7:0], OAM1ADR[7:0]);
+wire [7:0]OAM1ADR, OAM1Cout;
+wire C1, C2;
+assign C1 = OAM1Cout[0] | M4;
+assign C2 = OAM1Cout[1] | M4;
+//OAM COUNTER
+//                    Clk        F2         DIR              C_IN             Reset       CLR       LOAD    STEP    DATA       CNT_OUT        C_OUT
+COUNTER OAM1CNT[7:0] (Clk, ~(OAMSTEP | W3), 1'b1, {OAM1Cout[6:2],C2,C1,1'b1}, PAR_O, {6'h00,M4,M4}, W3,   OAMSTEP, DBIN[7:0], OAM1ADR[7:0], OAM1Cout[7:0]);
 // OAM2 COUNTER
-//                    Clk   F2    DIR              C_IN       Reset  LOAD   STEP     DATA    CNT_OUT        C_OUT
-COUNTER OAM2CNT[4:0] (Clk, nPCLK, 1'b1, {OAM2Cout[3:0], 1'b1}, ORES, 1'b0, OAM2STEP, 5'h00, OAM2ADR[4:0], OAM2Cout[4:0]);
+//                    Clk   F2    DIR              C_IN       Reset  CLR   LOAD   STEP     DATA    CNT_OUT        C_OUT
+COUNTER OAM2CNT[4:0] (Clk, nPCLK, 1'b1, {OAM2Cout[3:0], 1'b1}, ORES, 1'b0, 1'b0, OAM2STEP, 5'h00, OAM2ADR[4:0], OAM2Cout[4:0]);
 // Internal memory modules
 wire [7:0]OAMQ, OAM2Q; 
 OAM_RAM  MOD_OAM_RAM  (OAM1ADR[7:0], Clk, DBIN[7:0], (WE & BLNK), OAMQ[7:0]);  // OAM
@@ -1272,7 +1281,7 @@ always @(posedge Clk) begin
          ORES_LATCH  <= nEVAL;
          OVF_LATCH   <= ~OAMCTR2;
          OMFG_LATCH  <= OMFG;
-         OMV_LATCH   <= M4 ? &OAM1ADR[7:2] & ~OAM1ADR[1] & ~OAM1ADR[0] : &OAM1ADR[7:0];
+         OMV_LATCH   <= M4 ? &OAM1ADR[7:2] : &OAM1ADR[7:0];
          TMV_LATCH   <= OAM2Cout[4];
                      end
                        end
@@ -1425,9 +1434,9 @@ reg ZH_FF;      // Downward Counter Control Trigger
 wire STEP;
 assign STEP = ~( PCLK | ~ZH_FF );
 wire [7:0]CNT, Cout;
-// FIFO COUNTER
-//                    Clk         F2        DIR       C_IN          Reset LOAD  STEP   DATA    CNT_OUT     C_OUT
-COUNTER FIFOCNT[7:0] (Clk, ~(LOAD | STEP), 1'b0, {Cout[6:0], 1'b1}, 1'b0, LOAD, STEP, OB[7:0], CNT[7:0], Cout[7:0]);
+// FIFO DOWN COUNTER
+//                    Clk         F2        DIR       C_IN          Reset CLR   LOAD  STEP   DATA    CNT_OUT     C_OUT
+COUNTER FIFOCNT[7:0] (Clk, ~(LOAD | STEP), 1'b0, {Cout[6:0], 1'b1}, 1'b0, 1'b0, LOAD, STEP, OB[7:0], CNT[7:0], Cout[7:0]);
 // Logics
 always @(posedge Clk) begin
          if ( PCLK & ( ~|CNT[7:0] ))            ZH_FF <= 1'b0;
@@ -1568,12 +1577,14 @@ endmodule
 // counter module
 //===============================================================================================
 module COUNTER(
+// Clocks
 input Clk,       // Clock
 input F2,        // Phase 2 (PCLK, nPCLK, etc)
 // Inputs
 input DIR,       // Direction of counting
 input C_IN,      // Carry input
 input Reset,     // Reset counter
+input CLR,       // Synchronous reset
 input LOAD,      // Load DATA
 input STEP,      // Step Count
 input DATA,      // DATA INPUT
@@ -1587,37 +1598,9 @@ assign C_OUT = DIR ? CNT & C_IN : ~CNT & C_IN;
 always @(posedge Clk or posedge Reset) begin
        if (Reset) CNT <= 1'b0;
   else if (LOAD)  CNT <= DATA;
-  else if (STEP)  CNT <= CNT1;
+  else if (STEP)  CNT <= CLR ? 1'b0 : CNT1;
                       end
 always @(posedge Clk) begin
-       if ( F2 ) CNT1 <= CNT ^ C_IN;
-                      end
-endmodule
-
-//===============================================================================================
-// counter module OAM1
-//===============================================================================================
-module OAM_COUNTER(
-// Clocks
-input Clk,           // Clock
-//Inputs  
-input MODE4,         // Counting mode 1 or 4 step
-input Reset,         // Reset counter
-input LOAD,          // Load DATA
-input STEP,          // Step Count
-input  [7:0]DATA,    // DATA INPUT
-// Outputs 
-output reg [7:0]CNT  // Counter output
-);
-reg [7:0]CNT1;
-wire [7:0]OAM1Cout;
-assign OAM1Cout[7:0] = CNT[7:0] & {OAM1Cout[6:0],1'b1};
-wire [5:0]OAM4Cout; 
-assign OAM4Cout[5:0] = CNT[7:2] & {OAM4Cout[4:0],1'b1};
-wire [5:0]CNT4;
-assign CNT4[5:0]  = CNT[7:2] ^ {OAM4Cout[4:0],1'b1};
-always @(posedge Clk) begin
-     if (   LOAD | STEP | Reset ) CNT[7:0]  <= Reset ? 8'h00 : LOAD ? DATA[7:0] : CNT1[7:0];
-     if (~( LOAD | STEP ))        CNT1[7:0] <= MODE4 ? {CNT4[5:0], 2'b00 } : ( CNT[7:0] ^ {OAM1Cout[6:0],1'b1});
+       if ( F2 ) CNT1 <= CNT + C_IN;
                       end
 endmodule

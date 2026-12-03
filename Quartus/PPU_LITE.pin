@@ -131,7 +131,7 @@ TDO                          : 64        : output :                   :         
 INT                          : 65        : output : 3.3-V LVCMOS      :         : 3         : Y              
 GND+                         : 66        :        :                   :         : 3         :                
 TDI                          : 67        : input  :                   :         : 3         :                
-nWR                          : 68        : output : 3.3-V LVCMOS      :         : 3         : Y              
+nWR_EXT                      : 68        : output : 3.3-V LVCMOS      :         : 3         : Y              
 PA[13]                       : 69        : output : 3.3-V LVCMOS      :         : 3         : Y              
 PA[12]                       : 70        : output : 3.3-V LVCMOS      :         : 3         : Y              
 PA[11]                       : 71        : output : 3.3-V LVCMOS      :         : 3         : Y              

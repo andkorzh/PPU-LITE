@@ -3,27 +3,27 @@ TimeQuest Timing Analyzer Summary
 ------------------------------------------------------------
 
 Type  : Setup 'inst1|altpll_component|pll|clk[0]'
-Slack : 10.548
+Slack : 12.555
 TNS   : 0.000
 
 Type  : Setup 'inst1|altpll_component|pll|clk[1]'
-Slack : 22.066
+Slack : 21.775
 TNS   : 0.000
 
 Type  : Hold 'inst1|altpll_component|pll|clk[0]'
-Slack : 0.859
+Slack : 0.860
 TNS   : 0.000
 
 Type  : Hold 'inst1|altpll_component|pll|clk[1]'
-Slack : 0.879
+Slack : 1.099
 TNS   : 0.000
 
 Type  : Recovery 'inst1|altpll_component|pll|clk[0]'
-Slack : 13.236
+Slack : 13.054
 TNS   : 0.000
 
 Type  : Removal 'inst1|altpll_component|pll|clk[0]'
-Slack : 6.619
+Slack : 5.773
 TNS   : 0.000
 
 Type  : Minimum Pulse Width 'MCLK'

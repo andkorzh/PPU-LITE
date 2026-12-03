@@ -47,8 +47,6 @@ set_global_assignment -name EDA_TIME_SCALE "1 ps" -section_id eda_simulation
 set_global_assignment -name EDA_OUTPUT_DATA_FORMAT "VERILOG HDL" -section_id eda_simulation
 set_global_assignment -name USE_GENERATED_PHYSICAL_CONSTRAINTS OFF -section_id eda_blast_fpga
 set_global_assignment -name DEVICE_FILTER_PACKAGE TQFP
-set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
-set_global_assignment -name MAX_CORE_JUNCTION_TEMP 85
 set_global_assignment -name CYCLONE_CONFIGURATION_DEVICE EPCS4
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED WITH WEAK PULL-UP"
 set_global_assignment -name RESERVE_ASDO_AFTER_CONFIGURATION "AS INPUT TRI-STATED"
@@ -103,7 +101,8 @@ set_location_assignment PIN_52 -to RGB[5]
 set_location_assignment PIN_53 -to EMPH[0]
 set_location_assignment PIN_55 -to MODE
 set_location_assignment PIN_56 -to DENDY
-set_location_assignment PIN_68 -to nWR
+set_location_assignment PIN_20 -to nRD_EXT
+set_location_assignment PIN_68 -to nWR_EXT
 set_location_assignment PIN_69 -to PA[13]
 set_location_assignment PIN_70 -to PA[12]
 set_location_assignment PIN_71 -to PA[11]
@@ -131,7 +130,6 @@ set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to DENDY
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to PALSEL0
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to PALSEL1
 set_global_assignment -name USE_CONFIGURATION_DEVICE ON
-set_location_assignment PIN_20 -to nRD_EXT
 set_global_assignment -name OPTIMIZE_HOLD_TIMING "IO PATHS AND MINIMUM TPD PATHS"
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
@@ -139,4 +137,5 @@ set_global_assignment -name LL_ROOT_REGION ON -section_id "Root Region"
 set_global_assignment -name LL_MEMBER_STATE LOCKED -section_id "Root Region"
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name VERILOG_FILE RP2C02_LITE.v
+set_global_assignment -name FITTER_EARLY_TIMING_ESTIMATE_MODE OPTIMISTIC
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
